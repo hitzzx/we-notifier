@@ -878,13 +878,30 @@ def main() -> None:
         log(f"状态已保存：{state_path}，不会回放历史消息。")
         return
 
-    if args.command == "run" and not state.get("cursors"):
+    if args.command == "run":
         # 状态栏 App 自动拉起时不会先手动 init：这里把游标对齐到当前历史末尾，
         # 避免把旧消息当成新消息弹出来。
-        log("游标未初始化，自动对齐到当前历史位置（不回放历史消息）。")
-        initialize_cursors(sc, account_dir, targets, state)
-        state["targets_signature"] = target_signature(targets)
-        save_state(state_path, state)
+        # 关键：不能只在 cursors 完全为空时初始化。补抓密钥后 message_0.db 等活跃库
+        # 才第一次可读，但旧 cursors 已非空（只有 message_1/2.db），旧逻辑会跳过初始化，
+        # 导致新库永远进不了游标、新消息永远检测不到。这里改为：逐库检查，缺哪个补哪个。
+        need_init = not state.get("cursors")
+        if not need_init:
+            for _t in targets:
+                _table = "Msg_" + hashlib.md5(_t["username"].encode("utf-8")).hexdigest()
+                _cur = state["cursors"].get(target_cursor_key(_t), {})
+                for _db in message_dbs(account_dir):
+                    if not sc.has_table(_db, _table):
+                        continue
+                    if _db.name not in _cur:
+                        need_init = True
+                        break
+                if need_init:
+                    break
+        if need_init:
+            log("游标需要补齐（新库/新目标），对齐到当前历史位置（不回放历史消息）。")
+            initialize_cursors(sc, account_dir, targets, state)
+            state["targets_signature"] = target_signature(targets)
+            save_state(state_path, state)
 
     contacts = load_contact_map(sc, contact_db)
     my_wxid = detect_my_wxid(cfg, account_dir, sc, contact_db)
