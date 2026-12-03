@@ -41,29 +41,18 @@ WeChatNotifier  微信消息桌面通知（macOS 状态栏应用）
 二、首次设置（每台 Mac 都要做一次）
 ------------------------------------------------------------
 
-推荐方式（不会被系统拦截）：先打开 WeChatNotifier.app，
-在面板里点「数据库密钥」那一行 —— App 会把设置脚本写到用户目录并用
-终端打开，由本机生成的文件不带隔离属性，不会触发 Gatekeeper 拦截。
+唯一入口：先打开 WeChatNotifier.app，在面板里点「数据库密钥」那一行。
+App 会把设置脚本写到用户目录并用终端打开，由本机生成的文件不带隔离属性，
+不会触发 Gatekeeper 拦截。DMG 里不再单独附带「首次设置.command」文件。
 
-也可以双击 DMG 里的「首次设置.command」，按提示操作。它会：
+脚本会自动完成：
 
   · 检查/安装 Python 依赖
   · 生成默认配置
-  · 检查微信签名
+  · 检查微信签名（需要时引导重签名）
   · 提取本机微信数据库密钥
 
-※ 若双击 .command 弹出「Apple 无法验证…是否包含恶意软件」：
-  这是 macOS 对下载来的未签名脚本的正常拦截，不是文件有问题。
-  不要点「移到废纸篓」，改用终端执行（终端里不受该拦截）：
-
-      zsh "/Volumes/WeChatNotifier/首次设置.command"
-
-  （卷名不同时，把「首次设置.command」直接拖进终端窗口即可自动补全路径。）
-  或者先去掉隔离属性再双击：
-
-      xattr -d com.apple.quarantine "/Volumes/WeChatNotifier/首次设置.command"
-
-  脚本里有 sudo 和交互提示，必须在终端窗口里运行，按提示输管理员密码。
+※ 脚本里有交互提示和需要管理员密码的步骤，请在弹出的终端窗口里按提示操作。
 
 【重要】微信 4.1+ 默认带 Hardened Runtime，LLDB 无法附加，
 首次设置会询问是否对微信做 ad-hoc 重签名。
@@ -168,20 +157,20 @@ A：微信本地 contact 表除了好友和群，还缓存了上万条群成员�
    勾选始终按 username 精确定位，两个同名的人不会串。
 
 Q：「数据库密钥」红点
-A：重新双击「首次设置.command」提取密钥。
+A：在面板里点「数据库密钥」那一行，重新提取密钥。
 
 Q：「Python 环境」红点 / Intel Mac
 A：本包内置的 Python 运行时是 Apple Silicon (arm64)。
    Intel Mac 会自动回退到本机 Python，需要安装依赖：
        python3 -m pip install --user pycryptodome zstandard
-   「首次设置.command」会尝试自动安装；装完重启应用即可。
+   首次设置脚本会尝试自动安装；装完重启应用即可。
 
 Q：消息在手机上收到了，但没弹通知
 A：只能看到已同步到这台 Mac 微信的消息。请确认微信电脑端
    在线、消息已同步，且该会话在电脑端存在。
 
 Q：微信更新后不工作了
-A：微信更新会还原签名，重新跑一次「首次设置.command」。
+A：微信更新会还原签名，在面板里点「数据库密钥」那一行重新跑一次。
 
 Q：日志在哪
 A：~/Library/Logs/WeChatNotifier/listener.log

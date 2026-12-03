@@ -1278,7 +1278,7 @@ class MainViewController: NSViewController {
                                 value: wechatValue,
                                 ok: !wechatPID.isEmpty))
 
-        var keyValue = "未提取，点本行运行首次设置"
+        var keyValue = "未提取 · 点本行一键设置（需重签名微信并扫码）"
         var keyOK = false
         if let data = FileManager.default.contents(atPath: keysPath),
            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
@@ -1394,6 +1394,20 @@ class MainViewController: NSViewController {
     @objc private func startListener() { launchListener(automatic: false) }
 
     private func launchListener(automatic: Bool) {
+        // 没有监听目标时，监听器会立刻退出（"没有配置监听目标"），用户看到的就是
+        // 点了「启动监听」毫无反应。手动启动时直接给出明确指引，并打开选择对象窗口。
+        if configuredTargetNames().isEmpty {
+            if automatic { return }
+            let alert = NSAlert()
+            alert.messageText = "还没有选择监听对象"
+            alert.informativeText = "请先点右下角「选择对象」，从微信好友/群里勾选要通知的对象并保存，然后再点「启动监听」。"
+            alert.addButton(withTitle: "去选择对象")
+            alert.addButton(withTitle: "取消")
+            if alert.runModal() == .alertFirstButtonReturn {
+                openTargetPicker()
+            }
+            return
+        }
         if !automatic { setAutoListenEnabled(true) }
         let existing = firstPID(runCommand("/usr/bin/pgrep", ["-fl", "wx_notify.py run"]).0)
         if !existing.isEmpty {
@@ -1462,6 +1476,20 @@ class MainViewController: NSViewController {
     /// 从 App 内置资源写出首次设置脚本到用户目录，再用终端打开。
     /// 本机生成的文件不带 com.apple.quarantine，绕开 Gatekeeper 对下载脚本的拦截。
     @objc private func runFirstSetup() {
+        // 先说明流程，避免用户面对终端时不知所措
+        let guide = NSAlert()
+        guide.messageText = "首次设置 · 提取微信数据库密钥"
+        guide.informativeText = "点击「继续」后会打开终端，跟着提示一步步操作即可：\n\n" +
+            "1. 确认重签名微信（输入一次电脑密码）\n" +
+            "2. 微信重启后，脚本会先挂好调试器\n" +
+            "3. 终端出现「现在请扫码登录」时，扫一次码\n" +
+            "4. 登录瞬间自动提取密钥，全程约 1-3 分钟\n\n" +
+            "⚠️ 关键：等终端提示出现后再扫码，扫早了会抓不到。\n" +
+            "只需运行这一次，之后微信更新一般也无需重做。"
+        guide.addButton(withTitle: "继续")
+        guide.addButton(withTitle: "取消")
+        if guide.runModal() != .alertFirstButtonReturn { return }
+
         ensureDataFiles()
         let fm = FileManager.default
         let bundled = resourceDir + "/setup/首次设置.command"

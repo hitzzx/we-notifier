@@ -220,9 +220,8 @@ def key_for(keys: dict[str, str], rel: str) -> str | None:
     name = Path(rel).name
     if name in keys:
         return keys[name]
-    for k, v in keys.items():
-        if k.endswith(rel) or Path(k).name == name:
-            return v
+    # 不要做 endswith 模糊匹配：message_3.db 会错误命中 biz_message_3.db 的密钥，
+    # 导致 HMAC 校验失败、整库被判为不可用。只允许路径完全一致或文件名完全一致。
     return None
 
 
@@ -372,11 +371,19 @@ class EncryptedStore:
         return self._schema_cache[cache_key]
 
     def has_table(self, db_path: Path, table: str) -> bool:
-        rows = self.query(
-            db_path,
-            "SELECT count(*) AS n FROM sqlite_master "
-            f"WHERE type='table' AND name={sql_quote(table)};",
-        )
+        # 没有密钥的库（如首次抓 key 时未读到的 message_0.db）直接跳过，
+        # 不能让 RuntimeError 冒泡中断整个监听循环。
+        if key_for(self.keys, db_path.name) is None:
+            return False
+        try:
+            rows = self.query(
+                db_path,
+                "SELECT count(*) AS n FROM sqlite_master "
+                f"WHERE type='table' AND name={sql_quote(table)};",
+            )
+        except Exception as exc:
+            log(f"[警告] 跳过无法解密的库 {db_path.name}: {exc}")
+            return False
         return bool(rows and int(rows[0].get("n", 0)) > 0)
 
 
